@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html class="light" lang="es">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>Chat with your PDF - IA</title>
+    <link href="https://fonts.googleapis.com" rel="preconnect"/>
+    <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@700;800&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config">
+          tailwind.config = {
+            theme: {
+              extend: {
+                colors: {
+                  "primary": "#2c5bb6",
+                  "primary-dim": "#1b4fa9",
+                  "surface": "#f8f9fa",
+                  "on-surface": "#2d3335",
+                  "secondary-container": "#cfe6f2"
+                },
+                fontFamily: { "headline": ["Manrope"], "body": ["Inter"] }
+              }
+            }
+          }
+    </script>
+    <style>
+        .glass-card { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(12px); }
+        .chat-container { max-height: 400px; overflow-y: auto; }
+        .source-box { font-size: 0.75rem; border-left: 3px solid #2c5bb6; margin-top: 8px; padding-left: 8px; color: #5a6062; }
+    </style>
+</head>
+
+<body class="bg-surface font-body text-on-surface">
+    <header class="w-full top-0 sticky z-40 bg-white border-b border-[#ebeef0]">
+        <div class="flex items-center justify-between px-6 py-4 w-full max-w-screen-xl mx-auto">
+            <div class="flex items-center gap-4">
+                <span class="material-symbols-outlined text-primary">chat_bubble</span>
+                <h1 class="font-headline font-bold text-xl text-primary">Chat with your PDF</h1>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-screen-xl mx-auto px-6 pt-12 pb-32">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-12">
+            
+            <div class="lg:col-span-4 space-y-6">
+                <div class="glass-card p-6 rounded-2xl shadow-sm border border-gray-200">
+                    <h2 class="font-headline text-xl font-bold mb-4">1. Subir Documento</h2>
+                    <div onclick="document.getElementById('fileInput').click()" 
+                         class="group bg-gray-50 rounded-xl border-2 border-dashed border-gray-300 p-8 text-center cursor-pointer hover:bg-blue-50 transition-all">
+                        <input type="file" id="fileInput" class="hidden" onchange="updateFileName()" accept=".pdf">
+                        <span class="material-symbols-outlined text-primary text-4xl mb-2">upload_file</span>
+                        <p id="fileNameDisplay" class="text-sm font-medium">Click para seleccionar PDF</p>
+                    </div>
+                    <button id="btnUpload" onclick="uploadFile()" class="w-full mt-4 bg-primary text-white py-3 rounded-xl font-bold hover:bg-primary-dim transition-all">
+                        Procesar PDF
+                    </button>
+                    <p id="statusMsg" class="mt-3 text-xs text-center font-medium"></p>
+                </div>
+            </div>
+
+            <div class="lg:col-span-8">
+                <div class="glass-card rounded-2xl border border-white shadow-2xl p-6 h-full flex flex-col min-h-[600px]">
+                    <h3 class="font-headline text-2xl font-bold mb-6 flex items-center gap-3 text-primary">
+                        <span class="material-symbols-outlined">smart_toy</span> Chat de Consulta
+                    </h3>
+                    
+                    <div id="chatHistory" class="chat-container flex-1 space-y-4 mb-6 p-4 bg-gray-50 rounded-xl border border-gray-100">
+                        <div class="bg-blue-100 p-3 rounded-lg max-w-[80%] text-sm">
+                            ¡Hola! Primero sube un PDF y luego pregúntame lo que quieras sobre su contenido.
+                        </div>
+                    </div>
+
+                    <div class="flex gap-3 mt-auto">
+                        <input type="text" id="userQuestion" placeholder="Escribe tu pregunta aquí..." 
+                               class="flex-1 rounded-xl border-gray-300 focus:border-primary focus:ring-primary shadow-sm">
+                        <button onclick="askQuestion()" class="bg-primary text-white p-4 rounded-xl hover:bg-primary-dim flex items-center justify-center shadow-md">
+                            <span class="material-symbols-outlined">send</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        const API_BASE = "http://127.0.0.1:8000";
+
+        function updateFileName() {
+            const input = document.getElementById('fileInput');
+            const display = document.getElementById('fileNameDisplay');
+            if (input.files.length > 0) display.innerText = input.files[0].name;
+        }
+
+        // PASO 1: Subir y procesar
+        async function uploadFile() {
+            const fileInput = document.getElementById("fileInput");
+            const btn = document.getElementById("btnUpload");
+            const statusMsg = document.getElementById("statusMsg");
+
+            if (!fileInput.files[0]) return alert("Selecciona un archivo");
+
+            const formData = new FormData();
+            formData.append("file", fileInput.files[0]);
+
+            btn.disabled = true;
+            statusMsg.innerText = "⏳ Extrayendo texto y creando embeddings...";
+            statusMsg.className = "mt-3 text-xs text-center text-blue-600 animate-pulse";
+
+            try {
+                const response = await fetch(`${API_BASE}/upload`, {
+                    method: "POST",
+                    body: formData
+                });
+                const data = await response.json();
+
+                if (data.status === "success") {
+                    statusMsg.innerText = "✅ PDF listo para chatear";
+                    statusMsg.className = "mt-3 text-xs text-center text-green-600 font-bold";
+                } else {
+                    throw new Error(data.error);
+                }
+            } catch (error) {
+                statusMsg.innerText = "❌ Error: " + error.message;
+                statusMsg.className = "mt-3 text-xs text-center text-red-600";
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        // PASO 2: Preguntar al PDF (Chat)
+        async function askQuestion() {
+            const input = document.getElementById("userQuestion");
+            const chatHistory = document.getElementById("chatHistory");
+            const question = input.value.trim();
+
+            if (!question) return;
+
+            // Mostrar pregunta del usuario
+            chatHistory.innerHTML += `
+                <div class="flex justify-end">
+                    <div class="bg-primary text-white p-3 rounded-lg max-w-[80%] text-sm shadow-sm">${question}</div>
+                </div>`;
+            
+            input.value = "";
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+
+            try {
+                const formData = new FormData();
+                formData.append("question", question);
+
+                const response = await fetch(`${API_BASE}/ask`, {
+                    method: "POST",
+                    body: formData
+                });
+                const data = await response.json();
+
+                if (data.status === "success") {
+                    // Requisito S8: Mostrar fragmentos recuperados
+                    let sourcesHtml = data.chunks_recovered.map(c => `<div class="source-box italic">"${c.substring(0, 200)}..."</div>`).join("");
+                    
+                    chatHistory.innerHTML += `
+                        <div class="flex justify-start">
+                            <div class="bg-white border border-gray-200 p-3 rounded-lg max-w-[90%] shadow-sm">
+                                <p class="text-sm font-medium text-gray-800">${data.answer}</p>
+                                <hr class="my-2 border-gray-100">
+                                <p class="text-[10px] font-bold text-primary uppercase tracking-tighter">Fragmentos recuperados (Contexto):</p>
+                                ${sourcesHtml}
+                            </div>
+                        </div>`;
+                } else {
+                    chatHistory.innerHTML += `<div class="text-red-500 text-xs text-center italic">Error: ${data.error}</div>`;
+                }
+            } catch (error) {
+                chatHistory.innerHTML += `<div class="text-red-500 text-xs text-center italic">Error de conexión</div>`;
+            }
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+        }
+    </script>
+</body>
+</html>
